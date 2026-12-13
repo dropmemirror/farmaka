@@ -55,6 +55,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .badge.crit{background:var(--crit-soft);color:var(--crit)}
 main{max-width:1200px;margin:0 auto;padding:16px;display:grid;gap:16px}
 #banner:empty{display:none}
+.practice{position:sticky;top:0;z-index:60;background:#ffd84a;color:#2a2000;padding:7px 14px;font-weight:600;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}.practice .btn{min-height:32px;padding:4px 12px;font-size:13px}.prlist{display:grid;gap:8px}.prlist .btn{justify-content:flex-start;text-align:left}
 .banner{max-width:1200px;margin:12px auto 0;padding:10px 14px;border-radius:var(--r);background:var(--warn-soft);color:var(--warn);font-weight:500}
 @media (max-width:1232px){.banner{margin:12px 16px 0}}
 
@@ -270,6 +271,7 @@ a.tile:hover{border-color:var(--muted)}
   </div>
 </header>
 <nav class="tabs" id="tabs" aria-label="Ενότητες"></nav>
+<div id="practice"></div>
 <div id="banner"></div>
 <main>
   <div id="shell"></div>
@@ -1580,7 +1582,8 @@ function renderGate(){
         <div class="pinwrap"><input id="g-pin" name="pin" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required class="pin">
         <button class="pinbtn" type="button" data-act="pinshow" aria-label="Εμφάνιση κωδικού" aria-pressed="false">👁</button></div></div>
       <div class="err" id="gerr"></div><button class="btn primary" type="submit">Είσοδος</button>
-      <p class="hint" style="margin:0">Αν ξεχάσατε τον κωδικό σας, ζητήστε νέο από τον διαχειριστή.</p></form>`;
+      <p class="hint" style="margin:0">Αν ξεχάσατε τον κωδικό σας, ζητήστε νέο από τον διαχειριστή.</p>
+      <button class="btn" type="button" data-pr="open">Εξάσκηση (δοκιμαστική λειτουργία)</button></form>`;
     setTimeout(()=>$("#g-user")&&$("#g-user").focus(),30); return;
   }
   if(!allLoaded()){g.hidden=true;g.dataset.mode="";document.body.classList.remove("gated");return;}
@@ -1672,11 +1675,11 @@ function openUserEdit(id){
     const rec={...(id?accUsers()[id]:{createdAt:new Date().toISOString()}),name,admin,active,perms,sites:admin?[]:fd.getAll("site"),login};
     delete rec.salt; delete rec.hash;
     if(!rec.authId){
-      const {data,error}=await SB.rpc("fa_create_user",{p_login:login,p_password:p1}); if(error) throw new Error(rpcMsg(error));
+      const {data,error}=await RPC("fa_create_user",{p_login:login,p_password:p1}); if(error) throw new Error(rpcMsg(error));
       rec.authId=String(data);
     }else{
-      if(old.login!==login){ const {error}=await SB.rpc("fa_set_login",{p_auth_id:rec.authId,p_login:login}); if(error) throw new Error(rpcMsg(error)); }
-      if(p1){ const {error}=await SB.rpc("fa_set_password",{p_auth_id:rec.authId,p_password:p1}); if(error) throw new Error(rpcMsg(error)); }
+      if(old.login!==login){ const {error}=await RPC("fa_set_login",{p_auth_id:rec.authId,p_login:login}); if(error) throw new Error(rpcMsg(error)); }
+      if(p1){ const {error}=await RPC("fa_set_password",{p_auth_id:rec.authId,p_password:p1}); if(error) throw new Error(rpcMsg(error)); }
     }
     const key=id||"u"+uid_(),ref=db.doc("access/main");
     await enqueue(ref.path,()=>ref.update({users:{[key]:rec}}));
@@ -2553,6 +2556,115 @@ function subscribe(name){
     else if(!S.loaded.has(name)&&snap.size) S.loaded.add(name);
     queueRender();
   },err=>{clearTimeout(timer);S.loaded.add(name);S.err=err;queueRender();});
+}
+/* ---------- Λειτουργία εξάσκησης (όλα στη μνήμη, τίποτα δεν αποθηκεύεται) ---------- */
+async function RPC(name,args){
+  if(S.demo){ if(name==="fa_create_user") return {data:"demo-"+uid(),error:null}; return {data:null,error:null}; }
+  return SB.rpc(name,args);
+}
+const DEMO_SITES=[{id:"pharmacy",kind:"pharmacy",name:"Κεντρικό Φαρμακείο"},{id:"agandreas",name:"Αγ. Ανδρέας"},{id:"kolympia",name:"Κολύμπια"},{id:"charalampeio",name:"Χαραλάμπειο"},{id:"mmm",name:"ΠΠΠ"}];
+function demoUsers(){
+  const u={u_admin:{name:"Εξάσκηση – Διαχειριστής",admin:true,active:true,perms:PRESETS.admin.p,sites:[],login:"demo-admin",authId:"demo-admin"},
+           u_pharm:{name:"Εξάσκηση – Φαρμακείο",admin:false,active:true,perms:PRESETS.pharm.p,sites:["pharmacy"],login:"demo-pharm",authId:"demo-pharm"}};
+  for(const st of DEMO_SITES) if(st.kind!=="pharmacy") u["u_"+st.id]={name:"Εξάσκηση – "+st.name,admin:false,active:true,perms:PRESETS.nurse.p,sites:[st.id],login:"demo-"+st.id,authId:"demo-"+st.id};
+  return u;
+}
+function mkMemShim(init){
+  const store=JSON.parse(JSON.stringify(init)),subs={};
+  const E=(code,msg)=>Object.assign(new Error(msg),{code});
+  const AL="abcdefghijklmnopqrstuvwxyz0123456789";
+  const genId=()=>{const r=crypto.getRandomValues(new Uint8Array(20));return [...r].map(x=>AL[x%36]).join("");};
+  const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
+  const isObj=v=>v&&typeof v==="object"&&!Array.isArray(v);
+  const merge=(a,b)=>{ if(!isObj(a)||!isObj(b)) return b; const r={...a}; for(const [k,v] of Object.entries(b)) r[k]=isObj(r[k])&&isObj(v)?merge(r[k],v):v; return r; };
+  const snap=col=>{const docs=Object.entries(store[col]||{}).map(([id,d])=>({id,exists:true,data:()=>d}));return {docs,size:docs.length,metadata:{fromCache:false}};};
+  const pend=new Set();let tick=false;
+  const emit=col=>{pend.add(col);if(tick)return;tick=true;queueMicrotask(()=>{tick=false;for(const c of pend)(subs[c]||[]).forEach(f=>{try{f(snap(c));}catch(x){console.error(x);}});pend.clear();});};
+  const ref=(col,id)=>({id,path:col+"/"+id,
+    async get(){const d=store[col]&&store[col][id];return {exists:!!d,id,data:()=>clone(d)};},
+    async set(d){(store[col]=store[col]||{})[id]=clone(d);emit(col);},
+    async update(p){ if(!store[col]||!store[col][id]) throw E("invalid_argument","not_found"); store[col][id]=merge(store[col][id],clone(p)); emit(col); },
+    async delete(){ if(store[col]){delete store[col][id];emit(col);} },
+    async acquire(){return {acquired:true};}});
+  const db={doc(path){const [c,i]=String(path).split("/");return ref(c,i);},
+    collection(col){return {doc(id){return ref(col,id||genId());},onSnapshot(ok){(subs[col]=subs[col]||[]).push(ok);setTimeout(()=>emit(col),0);return ()=>{};}};}};
+  const user={async id(){return S.auth?S.auth.id:"";},async can(){return true;},
+    async profiles(ids){const o={};for(const u of Object.values(accUsers()))if(u&&u.authId&&ids.includes(u.authId))o[u.authId]={name:u.name};return o;}};
+  const dlr={async save({filename,data}){const blob=data instanceof Blob?data:new Blob([data]);const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}};
+  return {db,user,dl:dlr};
+}
+function renderPractice(){
+  const el=$("#practice"); if(!el) return;
+  if(!S.demo){el.innerHTML="";return;}
+  const u=ME();
+  el.innerHTML=`<div class="practice"><span>ΛΕΙΤΟΥΡΓΙΑ ΕΞΑΣΚΗΣΗΣ${u?" · "+esc(u.name.replace("Εξάσκηση – ","")):""} · τίποτα δεν αποθηκεύεται στην πραγματική βάση</span><button class="btn sm" type="button" data-act="logout">Τέλος εξάσκησης</button></div>`;
+}
+function practicePicker(){
+  const g=$("#gate"); g.dataset.mode="practice";
+  const st=DEMO_SITES.filter(x=>x.kind!=="pharmacy");
+  g.innerHTML=`<div class="gate-card"><div class="mark" aria-hidden="true">Rx</div><h2>Εξάσκηση</h2>
+    <p class="small" style="margin:0">Δοκιμάστε την εφαρμογή με φανταστικά δεδομένα. Ό,τι κάνετε μένει μόνο σε αυτό το παράθυρο και χάνεται όταν πατήσετε «Τέλος εξάσκησης» ή κλείσετε τη σελίδα. Η πραγματική βάση δεν επηρεάζεται.</p>
+    <div class="prlist"><b class="small">Με ποιον ρόλο θέλετε να εξασκηθείτε;</b>
+      <button class="btn" type="button" data-pr="go" data-role="admin">Διαχειριστής (όλα)</button>
+      <button class="btn" type="button" data-pr="go" data-role="pharm">Κεντρικό Φαρμακείο</button>
+      ${st.map(x=>`<button class="btn" type="button" data-pr="go" data-role="${esc(x.id)}">Νοσηλευτής/τρια – ${esc(x.name)}</button>`).join("")}</div>
+    <button class="btn ghost" type="button" data-pr="back">← Πίσω στην είσοδο</button></div>`;
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("#gate [data-pr]"); if(!b) return; e.preventDefault(); e.stopPropagation();
+  if(b.dataset.pr==="open") practicePicker();
+  else if(b.dataset.pr==="back"){ $("#gate").dataset.mode=""; renderGate(); }
+  else if(b.dataset.pr==="go") startPractice(b.dataset.role);
+},true);
+async function startPractice(role){
+  S.demo=true;
+  const aid="demo-"+role;
+  S.auth={id:aid,login:"εξάσκηση"}; S.me=aid; S.canWrite=true;
+  const sh=mkMemShim({settings:{main:{org:"Εξάσκηση",sites:DEMO_SITES}},access:{main:{users:demoUsers()}}});
+  db=sh.db; user=sh.user; dl=sh.dl;
+  $("#gate").dataset.mode=""; renderGate(); renderBody(); renderPractice();
+  COLS.forEach(subscribe);
+  for(let i=0;i<100&&!allLoaded();i++) await new Promise(r=>setTimeout(r,50));
+  try{ await seedPractice(); }catch(x){ console.error(x); }
+  renderPractice(); applyPerms(); queueRender(true);
+  toast("Εξάσκηση: φορτώθηκαν φανταστικά δεδομένα. Δοκιμάστε ελεύθερα.");
+}
+async function seedPractice(){
+  const T=today(),now=new Date().toISOString(),P="pharmacy",ST=DEMO_SITES.filter(x=>x.kind!=="pharmacy").map(x=>x.id);
+  const M=[["DEPON 500MG TAB X20","δισκία","Κουτί",20,"med",20],["GLUCOPHAGE 850MG TAB X30","δισκία","Κουτί",30,"med",30],
+    ["LASIX 40MG TAB X12","δισκία","Κουτί",12,"med",12],["NORVASC 10MG TAB X14","δισκία","Κουτί",14,"med",14],
+    ["LOSEC 20MG CAPS X14","κάψουλες","Κουτί",14,"med",14],["SALOSPIR 100MG TAB X20","δισκία","Κουτί",20,"med",20],
+    ["MUCOSOLVAN 30MG/5ML ΣΙΡΟΠΙ 200ML","ml","Φιάλη",200,"med",200],["BETADINE SOLUTION 10% 240ML","τεμ.","Φιάλη",1,"med",2],
+    ["XANAX 0,5MG X30","δισκία","Κουτί",30,"narc",30],["STEDON 5MG X30","δισκία","Κουτί",30,"narc",30],
+    ["ΓΑΝΤΙΑ LATEX M (100 ΤΜΧ)","τεμ.","Κουτί",100,"mat",100],["ΓΑΖΑ 10Χ20 (100 ΤΜΧ)","τεμ.","Κουτί",100,"mat",100],["ΣΥΡΙΓΓΑ 5ML","τεμ.","Τεμάχιο",1,"mat",20]];
+  const mid=[];
+  for(let i=0;i<M.length;i++){const m=M[i];
+    mid.push(await putDoc("meds",null,{name:m[0],strength:"",substance:"",form:"",unit:m[1],packUnit:m[2],packSize:m[3],category:m[4],code:"ΔΟΚ-"+(i+1),active:true,
+      minBySite:Object.fromEntries([[P,m[5]*5],...ST.map(x=>[x,m[5]])]),locBySite:{[P]:"Ράφι "+(1+i%4)},notes:"Δοκιμαστικό είδος",createdAt:now}));}
+  const rec={};
+  const addB=async(i,site,lot,days,qty,src)=>{const id=await putDoc("batches",null,{medId:mid[i],lot,expiry:addDays(T,days),siteId:site,createdAt:now});
+    rec[uid()]=entry({t:"in",medId:mid[i],batchId:id,siteId:site,d:qty,src,docNo:"ΔΟΚ-"+lot,note:"Δοκιμαστική παραλαβή"});return id;};
+  const bS={};
+  for(let i=0;i<M.length;i++) await addB(i,P,"L"+(100+i),420,M[i][3]*(i===2?3:15),"Αγορά");
+  await addB(0,P,"L900",25,M[0][3]*2,"Αγορά");
+  await addB(1,P,"L901",-5,M[1][3],"Αγορά");
+  for(const x of ST){ bS[x]={};
+    for(const i of [0,1,3,4,5,8,10]) bS[x][i]=await addB(i,x,"S"+(100+i),300,M[i][3]*(i===3?0.5:2),"Από φαρμακείο"); }
+  await writeEntries(addDays(T,-7),rec);
+  const RN=[["Α","101"],["Β","102"]],res={};
+  for(const x of ST){ res[x]=[]; const nm=DEMO_SITES.find(z=>z.id===x).name;
+    for(const r of RN) res[x].push(await putDoc("residents",null,{name:`Τρόφιμος ${r[0]} – ${nm} (δοκιμαστικός)`,siteId:x,room:r[1],doctor:"",notes:"Φανταστικό πρόσωπο για εξάσκηση",active:true})); }
+  for(const x of ST){
+    const g=[[0,0,1,["08:00","20:00"]],[0,4,1,["08:00"]],[1,1,1,["08:00","20:00"]],[1,3,1,["20:00"]],[1,8,1,[],true]];
+    for(const r of g) await putDoc("regimens",null,{residentId:res[x][r[0]],medId:mid[r[1]],dose:r[2],times:r[3],prn:!!r[4],startDate:addDays(T,-7),endDate:"",note:"",prescriber:"",active:true});
+  }
+  const mkOrder=async(site,cat,prio,lines,extra)=>{const u="u_"+site,nm="Εξάσκηση – "+DEMO_SITES.find(z=>z.id===site).name,at=addDays(T,-1)+"T09:30:00.000Z";
+    await putDoc("orders",null,{no:orderNo(),siteId:site,cat,prio,neededBy:addDays(T,2),rxNo:extra.rx||"",note:extra.note||"",
+      lines:lines.map(([i,q,r])=>({medId:mid[i],qty:q,ps:M[i][3],note:"",residentId:r||"",recv:0})),status:"sent",pack:true,
+      createdBy:"demo-"+site,createdOp:nm,createdUid:u,createdAt:at,sentAt:at,sentBy:"demo-"+site,sentUid:u,sentOp:nm,log:[{s:"sent",by:"demo-"+site,op:nm,at}]});};
+  await mkOrder("kolympia","med","reg",[[0,2],[1,3],[3,2],[6,1]],{note:"Δοκιμαστική παραγγελία"});
+  await mkOrder("agandreas","narc","urg",[[8,1,res.agandreas[1]]],{rx:"ΔΟΚ-123",note:"Επείγουσα δοκιμαστική"});
+  await mkOrder("charalampeio","mat","ext",[[10,2],[11,1],[12,20]],{});
 }
 /* ---------- Supabase: βάση, χρήστης, λήψεις ---------- */
 let SB=null;
