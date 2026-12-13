@@ -237,7 +237,9 @@ td.c,th.c{text-align:center}
 .ac-none{padding:8px 10px;color:var(--muted);font-size:13px}
 .ln .ln-lot{flex:1 1 90px;width:auto}.ln .ln-exp{flex:0 1 145px;width:auto}.ln .ln-price{flex:0 1 95px;width:95px}
 tfoot td{border-top:2px solid var(--line);background:var(--sunken)}
-.ln-unit{font-size:12px;color:var(--muted);min-width:56px}
+.ln-unit{font-size:12px;color:var(--muted);min-width:56px}.ln-explab{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--warn);white-space:nowrap;flex:0 0 auto}.ln-explab input{width:140px}
+#mform[data-kind=rcpt] .ln .ac{flex:2 1 200px}#mform[data-kind=rcpt] .ln .ln-lot{flex:0 1 120px;width:120px;min-width:0}#mform[data-kind=rcpt] .ln-unit{min-width:0;max-width:150px}#mform[data-kind=rcpt] .ln-tot{min-width:0}
+.ln-tot{font-size:12px;font-weight:600;color:var(--accent);min-width:70px;white-space:nowrap}
 .ln .ln-qty{flex:0 1 80px;width:80px}.ln .ln-res{flex:1 1 150px;width:auto}.ln .ln-note{flex:1 1 130px;width:auto}
 #mform:not([data-cat="narc"]) .ln-res{display:none}
 .only-narc{display:none}
@@ -721,11 +723,16 @@ function lineRow(l,cat,site){
   l=l||{};
   return `<div class="ln"><span class="ln-n" aria-hidden="true"></span>
     <div class="ac"><input type="text" name="ln_txt" class="ln-q" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Είδος" placeholder="Γράψτε για αναζήτηση…" value="${l.medId?esc(medLabel(l.medId)):""}"><input type="hidden" name="ln_med" class="ln-med" value="${esc(l.medId||"")}"><div class="ac-list" role="listbox" hidden></div></div>
-    <input name="ln_qty" type="number" min="1" step="1" aria-label="Συσκευασίες" placeholder="Συσκ." class="ln-qty" value="${esc(l.qty??"")}"><span class="ln-unit">${l.medId?esc(packTxt(l.medId)):""}</span>
+    <input name="ln_qty" type="number" min="1" step="1" aria-label="Συσκευασίες" placeholder="Συσκ." class="ln-qty" value="${esc(l.qty??"")}"><span class="ln-unit">${l.medId?esc(packTxt(l.medId)):""}</span><span class="ln-tot">${l.medId&&l.qty?esc("= "+fmtN(round(l.qty*packOf(l.medId)))+" "+unitOf(l.medId)):""}</span>
     <select name="ln_res" aria-label="Τρόφιμος" class="ln-res">${resOptions(l.residentId,"Τρόφιμος",site)}</select>
     <input name="ln_note" type="text" aria-label="Σημείωση γραμμής" placeholder="Σημείωση" class="ln-note" value="${esc(l.note||"")}">
     <button class="btn sm ghost" type="button" data-act="rmline" aria-label="Καθαρισμός γραμμής">✕</button></div>`;
 }
+function lnTot(row){ const t=row&&row.querySelector(".ln-tot"); if(!t) return; const id=row.querySelector(".ln-med").value,q=+row.querySelector(".ln-qty").value;
+  t.textContent=id&&q>0?"= "+fmtN(round(q*packOf(id)))+" "+unitOf(id):""; }
+document.addEventListener("input",e=>{ const t=e.target; if(!t.classList) return;
+  if(t.classList.contains("ln-qty")) lnTot(t.closest(".ln"));
+  if(t.classList.contains("qtot")){ const sp=t.parentElement.querySelector(".qtot-t"); if(sp) sp.textContent="= "+fmtN(round((+t.value||0)*(+t.dataset.ps||1)))+" "+t.dataset.u; } });
 const padRows=ls=>{const n=Math.max(PER_PAGE,Math.ceil(ls.length/PER_PAGE)*PER_PAGE);return [...ls,...Array(n-ls.length).fill({})];};
 function openOrderEdit(id,pre){
   const o=id?S.orders[id]:{siteId:defSite(),cat:"med",prio:"reg",lines:[{}],...(pre||{})};
@@ -790,7 +797,7 @@ function orderText(o){
     `Ημερομηνία: ${fmtD((o.sentAt||o.createdAt||"").slice(0,10))}${o.neededBy?` · Απαιτείται έως: ${fmtD(o.neededBy)}`:""}`];
   if(o.rxNo) L.push(`Αρ. ειδικής συνταγής: ${o.rxNo}`);
   L.push("");
-  (o.lines||[]).forEach((l,i)=>{const m=S.meds[l.medId]||{};L.push(`${i+1}. ${medLabel(l.medId)}${m.form?" ("+m.form+")":""}: ${o.pack?`${fmtN(l.qty)} συσκ. (${fmtN(lnPS(o,l))} ${m.unit||""})`:`${fmtN(l.qty)} ${m.unit||""}`}${l.residentId?" · για "+resLabel(l.residentId):""}${l.note?" · "+l.note:""}`);});
+  (o.lines||[]).forEach((l,i)=>{const m=S.meds[l.medId]||{};L.push(`${i+1}. ${medLabel(l.medId)}${m.form?" ("+m.form+")":""}: ${o.pack?`${fmtN(l.qty)} ${m.packUnit||"συσκ."} × ${fmtN(lnPS(o,l))} = ${fmtN(round(l.qty*lnPS(o,l)))} ${m.unit||""}`:`${fmtN(l.qty)} ${m.unit||""}`}${l.residentId?" · για "+resLabel(l.residentId):""}${l.note?" · "+l.note:""}`);});
   if(o.note){L.push("");L.push("Σημειώσεις: "+o.note);}
   L.push("");L.push("Συντάκτης: "+(o.createdOp||nameOf(o.createdBy)));
   return L.join("\n");
@@ -842,7 +849,7 @@ function paperHTML(o,oid){
         <tbody>${Array.from({length:PER_PAGE},(_,k)=>{const i=p*PER_PAGE+k,l=lines[i];const cells=formCells(l,i,narc,o);
           const full=l&&(+l.recv||0)>=l.qty-1e-9,part=l&&(+l.recv||0)>0&&!full;
           const canDel=oid&&l&&editable(o)&&!((+l.recv||0)>0)&&!((+l.sent||0)>0);
-          return `<tr${l?"":` class="pp-empty"`}>${cells.map((t,j)=>`<td class="${j===0||j===4||j===5?"c":""}${j===5&&full?" pp-ok":j===5&&part?" pp-part":""}${j===cells.length-1&&canDel?" pp-hasdel":""}">${esc(t)}${j===cells.length-1&&canDel?`<button class="pp-del w" type="button" data-act="odelline" data-id="${esc(oid)}" data-i="${i}" aria-label="Αφαίρεση γραμμής ${i+1}" title="Αφαίρεση γραμμής">✕</button>`:""}</td>`).join("")}</tr>`;}).join("")}</tbody></table>
+          return `<tr${l?"":` class="pp-empty"`}>${cells.map((t,j)=>`<td class="${j===0||j===3||j===4||j===5?"c":""}${j===5&&full?" pp-ok":j===5&&part?" pp-part":""}${j===cells.length-1&&canDel?" pp-hasdel":""}">${esc(t)}${j===cells.length-1&&canDel?`<button class="pp-del w" type="button" data-act="odelline" data-id="${esc(oid)}" data-i="${i}" aria-label="Αφαίρεση γραμμής ${i+1}" title="Αφαίρεση γραμμής">✕</button>`:""}</td>`).join("")}</tr>`;}).join("")}</tbody></table>
       ${p===pages-1?`${I.note?`<div class="pp-note"><b>Σημειώσεις:</b> ${esc(I.note)}</div>`:""}
       <div class="pp-sign"><div><b>Ο/Η συντάξας/σα</b><span>${esc(I.author)}</span><i>Υπογραφή</i></div><div><b>Εκτελέστηκε από φαρμακείο</b><span>&nbsp;</span><i>Υπογραφή</i></div><div><b>Παρελήφθη από δομή</b><span>${o.receivedAt?fmtD(o.receivedAt.slice(0,10)):"&nbsp;"}</span><i>Υπογραφή</i></div></div>`:""}
       <div class="pp-foot">${esc(I.no?I.no+" · ":"")}Σελίδα ${p+1} από ${pages}</div></div>`;
@@ -887,7 +894,7 @@ function openOrderReceive(id,fromSel){
         <div class="small muted">Στάλθηκε από φαρμακείο · LOT <b>${esc(r.ship.lot||"—")}</b> · λήξη <b>${fmtD(r.ship.expiry)}</b> · ${fmtN(r.rem)} ${u}${r.ps>1?` (${fmtN(r.rem/r.ps)} συσκ.)`:""}</div>
         <div class="field" style="max-width:240px"><label for="rc-q-${k}">Τεμάχια που παραλήφθηκαν (${u})</label><input id="rc-q-${k}" name="q_${k}" type="number" min="0" step="any" value="${r.rem}"></div></div>`
       :`<div class="panel pad" style="display:grid;gap:8px"><b>${esc(medLabel(r.l.medId))} <span class="muted small">· υπόλοιπο ${fmtN(r.rem)} ${o.pack?`συσκ. των ${fmtN(r.ps)} ${u} = ${fmtN(r.rem*r.ps)} ${u})`:u}</span></b>
-        <div class="fgrid"><div class="field"><label for="rc-q-${k}">${o.pack?"Συσκευασίες που ήρθαν":"Ποσότητα"}</label><input id="rc-q-${k}" name="q_${k}" type="number" min="0" step="${o.pack?1:"any"}" value="${r.rem}"></div>
+        <div class="fgrid"><div class="field"><label for="rc-q-${k}">${o.pack?"Συσκευασίες που ήρθαν":"Ποσότητα"}</label><input id="rc-q-${k}" name="q_${k}" type="number" min="0" step="${o.pack?1:"any"}" data-ps="${o.pack?r.ps:1}" data-u="${u}" class="qtot" value="${r.rem}">${o.pack?`<span class="ln-tot qtot-t">= ${fmtN(round(r.rem*r.ps))} ${u}</span>`:""}</div>
         <div class="field"><label for="rc-e-${k}">Λήξη</label><input id="rc-e-${k}" name="e_${k}" type="date"></div>
         <div class="field full"><label for="rc-l-${k}">Παρτίδα (LOT)</label><input id="rc-l-${k}" name="l_${k}" type="text"></div></div></div>`;}).join(""):`<div class="empty">Δεν υπάρχουν είδη προς παραλαβή.</div>`}
     <div class="field"><label for="rc-day">Ημερομηνία παραλαβής</label><input id="rc-day" name="day" type="date" value="${today()}"></div>
@@ -1002,12 +1009,12 @@ function acRender(inp){
 function acPick(inp,id){
   const row=inp.closest(".ln");
   row.querySelector(".ln-med").value=id; inp.value=medLabel(id);
-  const u=row.querySelector(".ln-unit"); if(u) u.textContent=$("#mform")?.dataset.kind==="count"?unitOf(id):packTxt(id);
+  const u=row.querySelector(".ln-unit"); if(u) u.textContent=$("#mform")?.dataset.kind==="count"?unitOf(id):packTxt(id); lnTot(row);
   const box=row.querySelector(".ac-list"); box.hidden=true; inp.setAttribute("aria-expanded","false");
   const q=row.querySelector(".ln-qty"); if(q){q.focus(); if(!q.value&&!["count","rcpt"].includes($("#mform")?.dataset.kind)){const f=$("#mform");const s=suggestQty(id,f&&f.elements.siteId?f.elements.siteId.value:defSite());if(s){q.value=Math.ceil(s/packOf(id));q.select();}}}
 }
 $("#modalInner").addEventListener("input",e=>{ const t=e.target; if(!t.classList.contains("ln-q")) return;
-  const row=t.closest(".ln"); row.querySelector(".ln-med").value=""; const u=row.querySelector(".ln-unit"); if(u) u.textContent=""; acRender(t); });
+  const row=t.closest(".ln"); row.querySelector(".ln-med").value=""; const u=row.querySelector(".ln-unit"); if(u) u.textContent=""; lnTot(row); acRender(t); });
 $("#modalInner").addEventListener("keydown",e=>{ const t=e.target; if(!t.classList.contains("ln-q")) return;
   const box=t.parentElement.querySelector(".ac-list"); const items=[...box.querySelectorAll(".ac-item")];
   let i=items.findIndex(x=>x.getAttribute("aria-selected")==="true");
@@ -1107,12 +1114,13 @@ async function undoImport(){
 const PER_PAGE=25;
 function formCols(narc,o){
   const pk=!o||o.pack!==false&&(o.pack||!o.no);
-  return [["Α/Α",4],["Είδος",narc?30:38],["Μορφή",12],[pk?"Συσκευασία":"Μονάδα",pk?14:10],[pk?"Ζητούμενες συσκ.":"Ζητούμενη ποσότητα",9],[pk?"Χορηγηθείσες συσκ.":"Χορηγηθείσα ποσότητα",10],...(narc?[["Τρόφιμος",16]]:[]),["Παρατηρήσεις",narc?12:18]];
+  return [["Α/Α",4],["Είδος",narc?28:36],[pk?"Συσκευασία":"Μονάδα",pk?14:10],[pk?"Ζητούμενες συσκ.":"Ζητούμενη ποσότητα",9],[pk?"Περιεχόμενο":"Μονάδα μέτρησης",11],[pk?"Χορηγηθείσες συσκ.":"Χορηγηθείσα ποσότητα",10],...(narc?[["Τρόφιμος",15]]:[]),["Παρατηρήσεις",narc?11:16]];
 }
 function formCells(l,i,narc,o){
   if(!l) return [String(i+1),"","","","","",...(narc?[""]:[]),""];
-  const m=S.meds[l.medId]||{};
-  return [String(i+1),medLabel(l.medId),m.form||"",o&&o.pack?`${m.packUnit?m.packUnit+" ":""}${fmtN(lnPS(o,l))} ${m.unit||""}`:(m.unit||""),l.qty?fmtN(l.qty):"",(l.sent||l.recv)?fmtN(l.sent||l.recv):"",...(narc?[l.residentId?resLabel(l.residentId):""]:[]),l.note||""];
+  const m=S.meds[l.medId]||{},pk=o&&o.pack;
+  return [String(i+1),medLabel(l.medId),pk?`${m.packUnit?m.packUnit+" ":""}${fmtN(lnPS(o,l))} ${m.unit||""}`:(m.unit||""),l.qty?fmtN(l.qty):"",
+    pk?(l.qty?`${fmtN(round(l.qty*lnPS(o,l)))} ${m.unit||""}`:""):(m.unit||""),(l.sent||l.recv)?fmtN(l.sent||l.recv):"",...(narc?[l.residentId?resLabel(l.residentId):""]:[]),l.note||""];
 }
 const box=(on,t)=>`[${on?" Χ ":"   "}] ${t}`;
 function formInfo(o){
@@ -1141,7 +1149,7 @@ async function orderPDF(o,fname){
         [{text:"Απαιτείται έως",style:"lb"},{text:I.need||" "},{text:narc?"Αρ. ειδ. συνταγής":"Σελίδα",style:"lb"},{text:narc?(I.rx||" "):`${p+1} από ${pages}`}]
       ]},layout:{hLineWidth:()=>.5,vLineWidth:()=>.5,hLineColor:()=>"#888",vLineColor:()=>"#888",paddingTop:()=>2,paddingBottom:()=>2},margin:[0,0,0,6]},
       {table:{headerRows:1,widths,heights:r=>r===0?20:17,dontBreakRows:true,body:[cols.map(c=>({text:c[0],style:"th"})),
-        ...Array.from({length:PER_PAGE},(_,k)=>formCells(lines[p*PER_PAGE+k],p*PER_PAGE+k,narc,o).map((t,j)=>({text:fitTxt(t,widths[j],8.5),fontSize:8.5,alignment:j===0||j===4||j===5?"center":"left",noWrap:true})))]},
+        ...Array.from({length:PER_PAGE},(_,k)=>formCells(lines[p*PER_PAGE+k],p*PER_PAGE+k,narc,o).map((t,j)=>({text:fitTxt(t,widths[j],8.5),fontSize:8.5,alignment:j===0||j===3||j===4||j===5?"center":"left",noWrap:true})))]},
         layout:{hLineWidth:()=>.5,vLineWidth:()=>.5,hLineColor:()=>"#666",vLineColor:()=>"#666",fillColor:(r)=>r===0?"#e6ece9":null,paddingTop:()=>3,paddingBottom:()=>2,paddingLeft:()=>4,paddingRight:()=>4}},
       ...(p===pages-1?[
         I.note?{text:[{text:"Σημειώσεις: ",bold:true},fitTxt(I.note,1000,8.5)],fontSize:8.5,margin:[0,6,0,0]}:{text:""},
@@ -1164,7 +1172,7 @@ async function orderXLSX(o,fname){
   const ws=wb.addWorksheet("Παραγγελία",{pageSetup:{paperSize:9,orientation:"portrait",fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,
     margins:{left:.3,right:.3,top:.4,bottom:.45,header:.15,footer:.2}}});
   ws.headerFooter.oddFooter=`&R&8${I.no?I.no+" · ":""}Σελίδα &P από &N`;
-  const XW={"Α/Α":4.5,"Είδος":narc?30:38,"Μορφή":11,"Συσκευασία":13,"Μονάδα":10,"Ζητούμενες συσκ.":9.5,"Χορηγηθείσες συσκ.":10.5,"Ζητούμενη ποσότητα":9.5,"Χορηγηθείσα ποσότητα":10.5,"Τρόφιμος":14,"Παρατηρήσεις":narc?12:16};
+  const XW={"Α/Α":4.5,"Είδος":narc?30:38,"Μορφή":11,"Περιεχόμενο":12,"Μονάδα μέτρησης":11,"Συσκευασία":13,"Μονάδα":10,"Ζητούμενες συσκ.":9.5,"Χορηγηθείσες συσκ.":10.5,"Ζητούμενη ποσότητα":9.5,"Χορηγηθείσα ποσότητα":10.5,"Τρόφιμος":14,"Παρατηρήσεις":narc?12:16};
   ws.columns=cols.map(c=>({width:XW[c[0]]||10}));
   const thin={style:"thin",color:{argb:"FF777777"}},B={top:thin,left:thin,bottom:thin,right:thin};
   const put=(r,c1,c2,v,st)=>{ if(c2>c1) ws.mergeCells(r,c1,r,c2); const cell=ws.getCell(r,c1); cell.value=v; Object.assign(cell,st||{}); return cell; };
@@ -1183,9 +1191,9 @@ async function orderXLSX(o,fname){
   const total=pages*PER_PAGE;
   for(let i=0;i<total;i++){
     const r=ws.getRow(H+1+i); const cells=formCells(lines[i],i,narc,o);
-    r.values=cells.map((v,j)=>{ if((j===4||j===5)&&lines[i]){const n=j===4?lines[i].qty:lines[i].recv;return n?+n:null;} return v; });
+    r.values=cells.map((v,j)=>{ if((j===3||j===5)&&lines[i]){const n=j===3?lines[i].qty:(lines[i].sent||lines[i].recv);return n?+n:null;} return v; });
     r.height=20;
-    for(let c=1;c<=N;c++){const cell=r.getCell(c);cell.border=B;cell.font={size:9};cell.alignment={vertical:"middle",wrapText:false,shrinkToFit:true,horizontal:(c===1||c===5||c===6)?"center":"left"};}
+    for(let c=1;c<=N;c++){const cell=r.getCell(c);cell.border=B;cell.font={size:9};cell.alignment={vertical:"middle",wrapText:false,shrinkToFit:true,horizontal:(c===1||c===4||c===5||c===6)?"center":"left"};}
     if((i+1)%PER_PAGE===0&&i<total-1) r.addPageBreak();
   }
   let r=H+total+2;
@@ -1706,7 +1714,7 @@ function openOrderShip(id){
     ${rows.length?rows.map(({l,i,rem})=>{const ps=lnPS(o,l),av=batchRows(l.medId,ph).filter(b=>b.dl>=0).reduce((s,b)=>s+Math.max(0,b.q),0),avp=Math.floor(av/ps);
       return `<div class="panel pad" style="display:grid;gap:6px"><b>${esc(medLabel(l.medId))}</b>
       <div class="small muted">Ζητήθηκαν ${fmtN(l.qty)} ${o.pack?"συσκ.":esc(unitOf(l.medId))}${lineSent(l)?` · έχουν σταλεί ${fmtN(lineSent(l))}`:""} · Διαθέσιμα φαρμακείου: <b class="${avp<rem?"neg":""}">${fmtN(av)} ${esc(unitOf(l.medId))}${o.pack?` (${avp} συσκ.)`:""}</b></div>
-      <div class="field" style="max-width:240px"><label for="sh-q-${i}">${o.pack?`Συσκευασίες προς αποστολή (των ${fmtN(ps)} ${esc(unitOf(l.medId))})`:"Ποσότητα προς αποστολή"}</label><input id="sh-q-${i}" name="q_${i}" type="number" min="0" step="${o.pack?1:"any"}" value="${Math.min(rem,o.pack?avp:av)>0?Math.min(rem,o.pack?avp:av):0}"></div></div>`;}).join(""):`<div class="empty">Όλα τα είδη έχουν ήδη σταλεί.</div>`}
+      <div class="field" style="max-width:240px"><label for="sh-q-${i}">${o.pack?`Συσκευασίες προς αποστολή (των ${fmtN(ps)} ${esc(unitOf(l.medId))})`:"Ποσότητα προς αποστολή"}</label><input id="sh-q-${i}" name="q_${i}" type="number" min="0" step="${o.pack?1:"any"}" data-ps="${o.pack?ps:1}" data-u="${esc(unitOf(l.medId))}" class="qtot" value="${Math.min(rem,o.pack?avp:av)>0?Math.min(rem,o.pack?avp:av):0}">${o.pack?`<span class="ln-tot qtot-t">= ${fmtN(round((Math.min(rem,avp)>0?Math.min(rem,avp):0)*ps))} ${esc(unitOf(l.medId))}</span>`:""}</div></div>`;}).join(""):`<div class="empty">Όλα τα είδη έχουν ήδη σταλεί.</div>`}
     <div class="field"><label for="sh-day">Ημερομηνία αποστολής</label><input id="sh-day" name="day" type="date" value="${today()}"></div>
     <label class="check"><input type="checkbox" name="only"> Μόνο αλλαγή κατάστασης σε «Στάλθηκε», χωρίς έξοδο από το απόθεμα του φαρμακείου</label>
     ${formFoot("Καταχώριση αποστολής")}</form>`,async fd=>{
@@ -1740,9 +1748,9 @@ function rcRow(l){
   l=l||{};
   return `<div class="ln"><span class="ln-n" aria-hidden="true"></span>
     <div class="ac"><input type="text" name="ln_txt" class="ln-q" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Είδος" placeholder="Γράψτε για αναζήτηση…" value="${l.medId?esc(medLabel(l.medId)):""}"><input type="hidden" name="ln_med" class="ln-med" value="${esc(l.medId||"")}"><div class="ac-list" role="listbox" hidden></div></div>
-    <input name="ln_qty" type="number" min="1" step="1" aria-label="Συσκευασίες" placeholder="Συσκ." class="ln-qty" value="${esc(l.packs??"")}"><span class="ln-unit">${l.medId?esc(packTxt(l.medId)):""}</span>
-    <input name="ln_lot" type="text" aria-label="Παρτίδα" placeholder="LOT" class="ln-lot" value="${esc(l.lot||"")}">
-    <input name="ln_exp" type="date" aria-label="Λήξη" class="ln-exp" value="${esc(l.expiry||"")}">
+    <input name="ln_qty" type="number" min="1" step="1" aria-label="Συσκευασίες" placeholder="Συσκ." class="ln-qty" value="${esc(l.packs??"")}"><span class="ln-unit">${l.medId?esc(packTxt(l.medId)):""}</span><span class="ln-tot"></span>
+    <input name="ln_lot" type="text" aria-label="Παρτίδα" placeholder="LOT (παρτίδα)" class="ln-lot" value="${esc(l.lot||"")}">
+    <label class="ln-explab">Λήξη *<input name="ln_exp" type="date" aria-label="Ημερομηνία λήξης" class="ln-exp" value="${esc(l.expiry||"")}"></label>
     <input name="ln_price" type="number" min="0" step="any" aria-label="Τιμή ανά συσκευασία" placeholder="€/συσκ." class="ln-price" value="${esc(l.price??"")}">
     <button class="btn sm ghost" type="button" data-act="rmline" aria-label="Καθαρισμός γραμμής">✕</button></div>`;
 }
@@ -1757,7 +1765,7 @@ function openReceiptForm(){
     <div class="field"><label for="rp-no">Αριθμός παραστατικού</label><input id="rp-no" name="docNo" type="text"></div>
     <div class="field"><label for="rp-d">Ημερομηνία παραλαβής</label><input id="rp-d" name="date" type="date" value="${today()}"></div>
     <div class="field"><label for="rp-n">Σημείωση</label><input id="rp-n" name="note" type="text"></div>
-    <div class="field full"><label>Είδη *</label><span class="hint">Είδος (αναζήτηση) · συσκευασίες · LOT · λήξη · τιμή ανά συσκευασία (προαιρετική). Το απόθεμα αυξάνεται σε τεμάχια: συσκευασίες × τεμάχια ανά συσκευασία.</span>
+    <div class="field full"><label>Είδη *</label><span class="hint">Για κάθε γραμμή: είδος (αναζήτηση) · συσκευασίες (δίπλα φαίνεται το περιεχόμενο) · LOT · <b>ημερομηνία λήξης (υποχρεωτική)</b> · τιμή ανά συσκευασία (προαιρετική). Οι λήξεις εμφανίζονται στην Επισκόπηση και στο Απόθεμα.</span>
       <div id="lines">${Array.from({length:RC_PAGE},()=>rcRow()).join("")}</div>
       <div class="bar" style="margin-top:6px"><button class="btn sm" type="button" data-act="rcaddrows">+ ${RC_PAGE} γραμμές</button><span class="grow"></span><span class="small">Σύνολο αξίας: <b id="rp-tot">${eur(0)}</b></span></div></div>
   </div><div class="err" id="ferr"></div><div class="foot" style="position:sticky;bottom:0;background:var(--surface);padding:10px 0"><button class="btn ghost" type="button" data-act="close">Άκυρο</button><button class="btn primary" type="submit">Καταχώριση παραλαβής</button></div></form>`,async fd=>{
@@ -1795,9 +1803,9 @@ function openReceipt(id){
     <div class="chips" style="align-items:center"><span class="chip ${r.status==="cancel"?"":"ok"}">${r.status==="cancel"?"Ακυρώθηκε":"Καταχωρίστηκε"}</span><span class="chip">${esc(siteName(r.siteId))}</span>
       <span class="small muted">${fmtD(r.date)} · ${esc(r.createdOp||nameOf(r.createdBy))}</span></div>
     <div class="fgrid small"><div><b>Προμηθευτής:</b> ${esc(r.supplier)}</div><div><b>${esc(r.docType||"Παραστατικό")}:</b> ${esc(r.docNo||"—")}</div>${r.note?`<div class="full"><b>Σημείωση:</b> ${esc(r.note)}</div>`:""}</div>
-    <div class="tw panel"><table><thead><tr><th>Α/Α</th><th>Είδος</th><th>LOT</th><th>Λήξη</th><th class="n">Συσκ.</th><th class="n">Τεμάχια</th><th class="n">€/συσκ.</th><th class="n">Αξία</th></tr></thead><tbody>
+    <div class="tw panel"><table><thead><tr><th>Α/Α</th><th>Είδος</th><th>LOT</th><th>Λήξη</th><th class="n">Συσκ.</th><th class="n">Περιεχόμενο</th><th class="n">€/συσκ.</th><th class="n">Αξία</th></tr></thead><tbody>
     ${(r.lines||[]).map((l,i)=>`<tr><td class="c muted small">${i+1}</td><td>${esc(medLabel(l.medId))}<span class="sub">συσκ. ${fmtN(l.ps)} ${esc(unitOf(l.medId))}</span></td><td>${esc(l.lot||"—")}</td><td>${fmtD(l.expiry)}</td>
-      <td class="n">${fmtN(l.packs)}</td><td class="n">${fmtN(l.packs*l.ps)}</td><td class="n">${l.price!=null?eur(l.price):"—"}</td><td class="n">${l.price!=null?eur(l.price*l.packs):"—"}</td></tr>`).join("")}
+      <td class="n">${fmtN(l.packs)} ${esc(S.meds[l.medId]?.packUnit||"συσκ.")}</td><td class="n">${fmtN(round(l.packs*l.ps))} ${esc(unitOf(l.medId))}</td><td class="n">${l.price!=null?eur(l.price):"—"}</td><td class="n">${l.price!=null?eur(l.price*l.packs):"—"}</td></tr>`).join("")}
     </tbody><tfoot><tr><td colspan="7" class="n"><b>Σύνολο</b></td><td class="n"><b>${eur(r.total)}</b></td></tr></tfoot></table></div>
     <div class="foot" style="flex-wrap:wrap"><button class="btn" type="button" data-act="rcxlsx" data-id="${esc(id)}">Excel</button>${r.status!=="cancel"?`<button class="btn danger w" type="button" data-act="rccancel" data-id="${esc(id)}">Ακύρωση παραλαβής</button>`:""}</div></div>`,null,null,true);
 }
@@ -1814,7 +1822,7 @@ async function receiptXLSX(id){
   ws.mergeCells(1,1,1,8); ws.getCell(1,1).value=`ΠΑΡΑΛΑΒΗ ${r.no} · ${siteName(r.siteId)}`; ws.getCell(1,1).font={bold:true,size:13};
   ws.mergeCells(2,1,2,8); ws.getCell(2,1).value=`Προμηθευτής: ${r.supplier} · ${r.docType||""} ${r.docNo||""} · Ημερομηνία: ${fmtD(r.date)}`;
   const thin={style:"thin",color:{argb:"FF777777"}},B={top:thin,left:thin,bottom:thin,right:thin};
-  const hr=ws.getRow(4); hr.values=["Α/Α","Είδος","LOT","Λήξη","Συσκ.","Τεμάχια","€/συσκ.","Αξία"];
+  const hr=ws.getRow(4); hr.values=["Α/Α","Είδος","LOT","Λήξη","Συσκ.","Περιεχόμενο","€/συσκ.","Αξία"];
   hr.eachCell(c=>{c.font={bold:true};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFE6ECE9"}};c.border=B;});
   (r.lines||[]).forEach((l,i)=>{const row=ws.getRow(5+i);row.values=[i+1,medLabel(l.medId),l.lot||"",fmtD(l.expiry),l.packs,l.packs*l.ps,l.price,l.price!=null?{formula:`E${5+i}*G${5+i}`}:null];row.eachCell({includeEmpty:true},c=>c.border=B);
     row.getCell(7).numFmt='#,##0.00 €';row.getCell(8).numFmt='#,##0.00 €';});
@@ -2422,7 +2430,7 @@ document.addEventListener("click",e=>{
     case "openorder": if(e.target.closest("select")) break; openOrder(ds.id); break;
     case "ordf": S.ui.ord.f=ds.f; renderShell(true); renderBody(); break;
     case "addline": { const f=$("#mform"); $("#lines").insertAdjacentHTML("beforeend",Array.from({length:PER_PAGE},()=>lineRow({},f.elements.cat.value,f.elements.siteId.value)).join("")); break; }
-    case "rmline": { const r=el.closest(".ln"); r.querySelectorAll("input,select").forEach(x=>x.value=""); const u=r.querySelector(".ln-unit"); if(u) u.textContent=""; if($("#rp-tot")) rcTotal(); break; }
+    case "rmline": { const r=el.closest(".ln"); r.querySelectorAll("input,select").forEach(x=>x.value=""); const u=r.querySelector(".ln-unit"); if(u) u.textContent=""; lnTot(r); if($("#rp-tot")) rcTotal(); break; }
     case "opdf": exportOrder(S.orders[ds.id],"pdf"); break;
     case "oxlsx": exportOrder(S.orders[ds.id],"xlsx"); break;
     case "blankform": openBlankForm(); break;
