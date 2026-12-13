@@ -10,8 +10,8 @@
 <style>
 /* Layout: σταθερή κεφαλίδα με καρτέλες, ένα πλάτος εργασίας 1200px, πίνακες ως κύριο εργαλείο, παράθυρα (modal) για καταχωρίσεις */
 :root{
-  --bg:#f1f3f5; --surface:#ffffff; --sunken:#e8ebef; --ink:#1a1f26; --muted:#5f6873; 
-  --line:#d6dbe1; --accent:#1f5fa8; --accent-ink:#ffffff; --accent-soft:#e3edf8;
+  --bg:#e9eef3; --surface:#ffffff; --sunken:#dfe6ed; --ink:#14202e; --muted:#566476; 
+  --line:#cfd8e2; --accent:#14396b; --accent-ink:#ffffff; --accent-soft:#dde6f1;
   --crit:#b42318; --crit-soft:#fce7e4; --warn:#9a5800; --warn-soft:#fbefd6; --ok:#1d7548; --ok-soft:#dff2e6;
   --font-d:"Commissioner","Segoe UI",Roboto,Arial,sans-serif;
   --font-b:"Source Sans 3","Segoe UI",Roboto,Arial,sans-serif;
@@ -20,13 +20,13 @@
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     --bg:#111418; --surface:#1a1e24; --sunken:#15181d; --ink:#e7eaee; --muted:#9aa3ad; --line:#2d333b;
-    --accent:#6aa6e8; --accent-ink:#0a1a2c; --accent-soft:#1a2a3d;
+    --accent:#8db6e6; --accent-ink:#0a1a2c; --accent-soft:#1a2a3d;
     --crit:#f0786c; --crit-soft:#3a1814; --warn:#e6aa4f; --warn-soft:#33260e; --ok:#5fc48f; --ok-soft:#132d1f; color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
   --bg:#111418; --surface:#1a1e24; --sunken:#15181d; --ink:#e7eaee; --muted:#9aa3ad; --line:#2d333b;
-  --accent:#6aa6e8; --accent-ink:#0a1a2c; --accent-soft:#1a2a3d;
+  --accent:#8db6e6; --accent-ink:#0a1a2c; --accent-soft:#1a2a3d;
   --crit:#f0786c; --crit-soft:#3a1814; --warn:#e6aa4f; --warn-soft:#33260e; --ok:#5fc48f; --ok-soft:#132d1f; color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -55,14 +55,14 @@ button,input,select,textarea{font:inherit;color:inherit}
 .badge.crit{background:var(--crit-soft);color:var(--crit)}
 main{max-width:1200px;margin:0 auto;padding:16px;display:grid;gap:16px}
 #banner:empty{display:none}
-.practice{position:sticky;top:0;z-index:60;background:#ffd84a;color:#2a2000;padding:7px 14px;font-weight:600;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}.practice .btn{min-height:32px;padding:4px 12px;font-size:13px}.prlist{display:grid;gap:8px}.prlist .btn{justify-content:flex-start;text-align:left}
+.practice{position:relative;background:#ffd84a;color:#2a2000;padding:7px 14px;font-weight:600;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}.practice .btn{min-height:32px;padding:4px 12px;font-size:13px}.prlist{display:grid;gap:8px}.prlist .btn{justify-content:flex-start;text-align:left}
 .banner{max-width:1200px;margin:12px auto 0;padding:10px 14px;border-radius:var(--r);background:var(--warn-soft);color:var(--warn);font-weight:500}
 @media (max-width:1232px){.banner{margin:12px 16px 0}}
 
-.btn{border:1px solid var(--line);background:var(--surface);padding:7px 12px;border-radius:var(--r);cursor:pointer;font-weight:600;white-space:nowrap}
+.btn{border:1px solid var(--line);background:var(--sunken);color:var(--accent);padding:7px 12px;border-radius:var(--r);cursor:pointer;font-weight:600;white-space:nowrap}
 .btn:hover{border-color:var(--muted)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.btn.primary:hover{filter:brightness(1.07)}
+.btn.primary:hover{filter:brightness(1.25)}
 .btn.ghost{background:transparent}
 .btn.sm{padding:4px 9px;font-size:13px}
 .btn.danger{color:var(--crit)}
